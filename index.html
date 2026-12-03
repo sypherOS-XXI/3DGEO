@@ -37,6 +37,8 @@
 
   <!-- Three.js r128 para o Globo Cartográfico 3D -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- TopoJSON Client para renderizar vetores cartográficos reais (Natural Earth) no Canvas -->
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 </head>
 <body class="bg-carbon-950 text-zinc-100 font-sans antialiased overflow-x-hidden selection:bg-signal/30 selection:text-white">
 
@@ -203,18 +205,8 @@
 
               <!-- Legenda discreta inferior -->
               <div class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-md bg-carbon-950/85 border border-zinc-800 font-mono text-[11px] text-zinc-400 whitespace-nowrap" data-i18n="globe_hint">
-                Arraste para girar • Clique nos pontos abaixo
+                Arraste para girar o planeta
               </div>
-            </div>
-
-            <!-- Barra interativa de foco rápido por cidade no Globo -->
-            <div class="px-3 py-2.5 border-t border-zinc-800 bg-carbon-900 flex flex-wrap items-center gap-1.5">
-              <span class="font-mono text-[10px] uppercase text-zinc-500 mr-1.5" data-i18n="globe_focus">Focar:</span>
-              <button type="button" data-lat="-23.56" data-lon="-46.65" class="focus-city-btn px-2.5 py-1 rounded-md font-mono text-[11px] bg-carbon-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition-colors cursor-pointer">São Paulo</button>
-              <button type="button" data-lat="-24.13" data-lon="-46.68" class="focus-city-btn px-2.5 py-1 rounded-md font-mono text-[11px] bg-carbon-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition-colors cursor-pointer">Mongaguá</button>
-              <button type="button" data-lat="-22.91" data-lon="-43.18" class="focus-city-btn px-2.5 py-1 rounded-md font-mono text-[11px] bg-carbon-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition-colors cursor-pointer">Rio</button>
-              <button type="button" data-lat="48.85" data-lon="2.29" class="focus-city-btn px-2.5 py-1 rounded-md font-mono text-[11px] bg-carbon-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition-colors cursor-pointer">Paris</button>
-              <button type="button" data-lat="40.71" data-lon="-74.00" class="focus-city-btn px-2.5 py-1 rounded-md font-mono text-[11px] bg-carbon-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition-colors cursor-pointer">New York</button>
             </div>
           </div>
         </div>
@@ -553,8 +545,7 @@
         meta_2_label: 'Acesso',
         meta_2_val: '100% Grátis',
         meta_3_label: 'Motor',
-        globe_hint: 'Arraste para girar • Clique nos pontos abaixo',
-        globe_focus: 'Focar:',
+        globe_hint: 'Arraste para girar o planeta',
         alpha_kicker: 'Notas da Versão',
         alpha_title: 'Versão completa de testes, sem filtros.',
         alpha_sub: 'Em vez de esconder o projeto até ficar perfeito, o 3D Geo é aberto ao público durante toda a construção.',
@@ -621,8 +612,7 @@
         meta_2_label: 'Access',
         meta_2_val: '100% Free',
         meta_3_label: 'Engine',
-        globe_hint: 'Drag to rotate • Click locations below',
-        globe_focus: 'Focus:',
+        globe_hint: 'Drag to rotate the planet',
         alpha_kicker: 'Release Notes',
         alpha_title: 'A full test version, unfiltered.',
         alpha_sub: 'Instead of hiding the engine behind closed doors, 3D Geo is open to the public throughout active development.',
@@ -683,12 +673,14 @@
     }
 
     // ---------------------------------------------------------
-    // 2. INTERAÇÕES DE UI (TOAST, CLIPBOARD, MENU)
+    // 2. INTERAÇÕES DE UI (IDIOMA, MENU, CÓPIA E TOAST)
     // ---------------------------------------------------------
     let toastTimer = null;
     function showToast(msg) {
       const toast = document.getElementById('toast');
-      document.getElementById('toastMsg').textContent = msg;
+      const toastMsg = document.getElementById('toastMsg');
+      if (!toast || !toastMsg) return;
+      toastMsg.textContent = msg;
       toast.classList.remove('translate-y-16', 'opacity-0');
       toast.classList.add('translate-y-0', 'opacity-100');
       clearTimeout(toastTimer);
@@ -698,54 +690,264 @@
       }, 2400);
     }
 
-    function copyTextFallback(text, msg) {
+    function copyTextToClipboard(text, successMsg) {
       try {
         const ta = document.createElement('textarea');
         ta.value = text;
-        ta.setAttribute('readonly', '');
         ta.style.position = 'fixed';
         ta.style.opacity = '0';
         document.body.appendChild(ta);
         ta.select();
         document.execCommand('copy');
         document.body.removeChild(ta);
-        showToast(msg);
-      } catch (e) {
-        showToast(currentLang === 'pt' ? 'Erro ao copiar.' : 'Copy failed.');
+        showToast(successMsg);
+      } catch (err) {
+        showToast(currentLang === 'pt' ? 'Não foi possível copiar' : 'Could not copy');
       }
     }
 
-    document.getElementById('langToggleBtn').addEventListener('click', () => {
-      const next = currentLang === 'pt' ? 'en' : 'pt';
-      applyLanguage(next);
-      showToast(next === 'pt' ? 'Idioma: Português' : 'Language: English');
-    });
+    const langToggleBtn = document.getElementById('langToggleBtn');
+    if (langToggleBtn) {
+      langToggleBtn.addEventListener('click', () => {
+        applyLanguage(currentLang === 'pt' ? 'en' : 'pt');
+      });
+    }
 
-    document.getElementById('mobileMenuBtn').addEventListener('click', () => {
-      document.getElementById('mobileMenu').classList.toggle('hidden');
-    });
+    const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+    const mobileMenu = document.getElementById('mobileMenu');
+    if (mobileMenuBtn && mobileMenu) {
+      mobileMenuBtn.addEventListener('click', () => {
+        mobileMenu.classList.toggle('hidden');
+      });
+      mobileMenu.querySelectorAll('a').forEach((link) => {
+        link.addEventListener('click', () => mobileMenu.classList.add('hidden'));
+      });
+    }
 
-    document.querySelectorAll('#mobileMenu a').forEach((a) => {
-      a.addEventListener('click', () => document.getElementById('mobileMenu').classList.add('hidden'));
-    });
+    const copyCodeBtn = document.getElementById('copyCodeBtn');
+    if (copyCodeBtn) {
+      copyCodeBtn.addEventListener('click', () => {
+        const codeEl = document.getElementById('sdkCodeBlock');
+        if (codeEl) {
+          copyTextToClipboard(
+            codeEl.innerText,
+            currentLang === 'pt' ? 'Código copiado!' : 'Code copied!'
+          );
+        }
+      });
+    }
 
-    document.getElementById('copyCodeBtn').addEventListener('click', () => {
-      copyTextFallback(
-        document.getElementById('sdkCodeBlock').innerText,
-        currentLang === 'pt' ? 'Código copiado' : 'Code copied'
-      );
-    });
-
-    document.getElementById('shareLinkBtn').addEventListener('click', () => {
-      copyTextFallback(
-        'https://3dgeo.online',
-        currentLang === 'pt' ? 'Link 3dgeo.online copiado' : '3dgeo.online copied'
-      );
-    });
+    const shareLinkBtn = document.getElementById('shareLinkBtn');
+    if (shareLinkBtn) {
+      shareLinkBtn.addEventListener('click', () => {
+        copyTextToClipboard(
+          'https://3dgeo.online',
+          currentLang === 'pt' ? 'Link 3dgeo.online copiado!' : '3dgeo.online link copied!'
+        );
+      });
+    }
 
     // ---------------------------------------------------------
-    // 3. GLOBO CARTOGRÁFICO 3D MONOCROMÁTICO + TELEMETRIA (THREE.JS)
+    // 3. GLOBO CARTOGRÁFICO 3D COM MAPA-MÚNDI REAL (NATURAL EARTH)
     // ---------------------------------------------------------
+    function createWorldMapTexture() {
+      const W = 2048;
+      const H = 1024;
+      const mapCanvas = document.createElement('canvas');
+      mapCanvas.width = W;
+      mapCanvas.height = H;
+      const ctx = mapCanvas.getContext('2d');
+
+      const lonToX = (lon) => ((lon + 180) / 360) * W;
+      const latToY = (lat) => ((90 - lat) / 180) * H;
+
+      // Padrão micro-pontilhado técnico para o preenchimento dos continentes
+      const patCanvas = document.createElement('canvas');
+      patCanvas.width = 6;
+      patCanvas.height = 6;
+      const pctx = patCanvas.getContext('2d');
+      pctx.fillStyle = '#1b1b22';
+      pctx.fillRect(0, 0, 6, 6);
+      pctx.fillStyle = '#33333d';
+      pctx.fillRect(1, 1, 1.5, 1.5);
+      const landPattern = ctx.createPattern(patCanvas, 'repeat');
+
+      function drawOceanAndGrid() {
+        // Oceano grafite escuro
+        ctx.fillStyle = '#09090d';
+        ctx.fillRect(0, 0, W, H);
+
+        // Grade de meridianos e paralelos (a cada 15°)
+        ctx.strokeStyle = 'rgba(63, 63, 70, 0.32)';
+        ctx.lineWidth = 1;
+        for (let lon = -180; lon <= 180; lon += 15) {
+          const x = lonToX(lon);
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, H);
+          ctx.stroke();
+        }
+        for (let lat = -75; lat <= 75; lat += 15) {
+          const y = latToY(lat);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+        }
+
+        // Trópicos de Câncer e Capricórnio tracejados
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = 'rgba(113, 113, 122, 0.25)';
+        ctx.lineWidth = 1;
+        [23.44, -23.44].forEach((lat) => {
+          const y = latToY(lat);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+        });
+        ctx.restore();
+
+        // Linha do Equador em destaque sutil
+        ctx.strokeStyle = 'rgba(255, 85, 0, 0.28)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, H / 2);
+        ctx.lineTo(W, H / 2);
+        ctx.stroke();
+      }
+
+      // Desenha um anel GeoJSON evitando linhas horizontais ao cruzar o antimeridiano
+      function traceRing(ring) {
+        for (let i = 0; i < ring.length; i++) {
+          const [lon, lat] = ring[i];
+          const x = lonToX(lon);
+          const y = latToY(lat);
+          if (i === 0) {
+            ctx.moveTo(x, y);
+          } else {
+            const prevLon = ring[i - 1][0];
+            if (Math.abs(lon - prevLon) > 180) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+        }
+      }
+
+      function drawGeoPolygonGeometry(geom) {
+        if (!geom) return;
+        if (geom.type === 'Polygon') {
+          geom.coordinates.forEach(traceRing);
+        } else if (geom.type === 'MultiPolygon') {
+          geom.coordinates.forEach((poly) => poly.forEach(traceRing));
+        }
+      }
+
+      function drawGeoLines(geom) {
+        if (!geom) return;
+        const lines = geom.type === 'LineString' ? [geom.coordinates] : geom.coordinates || [];
+        ctx.beginPath();
+        lines.forEach((line) => {
+          for (let i = 0; i < line.length; i++) {
+            const [lon, lat] = line[i];
+            const x = lonToX(lon);
+            const y = latToY(lat);
+            if (i === 0) {
+              ctx.moveTo(x, y);
+            } else {
+              const prevLon = line[i - 1][0];
+              if (Math.abs(lon - prevLon) > 180) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+          }
+        });
+        ctx.stroke();
+      }
+
+      // Render inicial imediato (oceano + grade) enquanto o vetor Natural Earth carrega
+      drawOceanAndGrid();
+
+      const texture = new THREE.CanvasTexture(mapCanvas);
+      texture.anisotropy = 4;
+
+      // Carrega o mapa vetorial real Natural Earth (110m) com costas fiéis e fronteiras
+      fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
+        .then((res) => {
+          if (!res.ok) throw new Error('Falha ao carregar world-atlas');
+          return res.json();
+        })
+        .then((topology) => {
+          if (typeof topojson === 'undefined') return;
+
+          drawOceanAndGrid();
+
+          const landFeature = topojson.feature(topology, topology.objects.land);
+          const bordersMesh = topojson.mesh(
+            topology,
+            topology.objects.countries,
+            (a, b) => a !== b
+          );
+
+          // 1) Plataforma costeira / brilho técnico sutil sob os continentes
+          ctx.beginPath();
+          if (landFeature.type === 'FeatureCollection') {
+            landFeature.features.forEach((f) => drawGeoPolygonGeometry(f.geometry));
+          } else {
+            drawGeoPolygonGeometry(landFeature.geometry);
+          }
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 85, 0, 0.16)';
+          ctx.lineWidth = 4.5;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+          ctx.restore();
+
+          // 2) Preenchimento dos continentes com padrão técnico
+          ctx.fillStyle = landPattern;
+          ctx.fill();
+
+          // 3) Fronteiras internas dos países (bem sutis)
+          ctx.strokeStyle = 'rgba(161, 161, 170, 0.28)';
+          ctx.lineWidth = 0.85;
+          drawGeoLines(bordersMesh);
+
+          // 4) Linha costeira nítida em alta definição
+          ctx.beginPath();
+          if (landFeature.type === 'FeatureCollection') {
+            landFeature.features.forEach((f) => drawGeoPolygonGeometry(f.geometry));
+          } else {
+            drawGeoPolygonGeometry(landFeature.geometry);
+          }
+          ctx.strokeStyle = '#e4e4e7';
+          ctx.lineWidth = 1.35;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+
+          texture.needsUpdate = true;
+        })
+        .catch(() => {
+          // Fallback offline simplificado caso não haja acesso ao CDN
+          const fallbackContinents = [
+            [[-81, -5], [-77, 9], [-71, 12], [-61, 10], [-50, 2], [-35, -6], [-38, -13], [-41, -22], [-48, -26], [-53, -34], [-62, -39], [-68, -55], [-74, -52], [-73, -40], [-71, -30], [-70, -18], [-81, -5]],
+            [[-168, 66], [-162, 70], [-140, 70], [-110, 68], [-82, 64], [-80, 52], [-55, 52], [-70, 42], [-80, 25], [-97, 26], [-88, 21], [-78, 8], [-92, 14], [-117, 32], [-125, 49], [-152, 60], [-168, 66]],
+            [[-17, 15], [-6, 36], [10, 37], [33, 31], [51, 12], [40, -15], [28, -33], [18, -34], [12, -6], [-8, 5], [-17, 15]],
+            [[-9, 37], [-4, 48], [10, 58], [28, 71], [60, 70], [60, 52], [30, 46], [14, 45], [3, 42], [-9, 37]],
+            [[33, 31], [60, 52], [60, 70], [104, 77], [170, 69], [158, 51], [122, 31], [103, 2], [77, 8], [52, 16], [33, 31]],
+            [[114, -22], [136, -12], [153, -27], [141, -38], [115, -34], [114, -22]]
+          ];
+          ctx.beginPath();
+          fallbackContinents.forEach(traceRing);
+          ctx.fillStyle = landPattern;
+          ctx.fill();
+          ctx.strokeStyle = '#d4d4d8';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          texture.needsUpdate = true;
+        });
+
+      return texture;
+    }
+
     function initCartographicEarth() {
       const container = document.getElementById('globe-container');
       const canvas = document.getElementById('earthCanvas');
@@ -762,84 +964,23 @@
       const earthGroup = new THREE.Group();
       scene.add(earthGroup);
 
-      // 1) Esfera base grafite fosca
-      const baseGeo = new THREE.SphereGeometry(1.78, 48, 48);
-      const baseMat = new THREE.MeshBasicMaterial({ color: 0x0d0d10 });
+      // 1) Esfera com textura cartográfica real do mapa-múndi
+      const earthTexture = createWorldMapTexture();
+      const baseGeo = new THREE.SphereGeometry(1.8, 64, 64);
+      const baseMat = new THREE.MeshBasicMaterial({ map: earthTexture });
       earthGroup.add(new THREE.Mesh(baseGeo, baseMat));
 
-      // 2) Grade cartográfica de meridianos e paralelos (linhas técnicas)
-      const graticuleMat = new THREE.LineBasicMaterial({
-        color: 0x27272a,
+      // 2) Contorno atmosférico fino (halo técnico sutil)
+      const rimGeo = new THREE.SphereGeometry(1.835, 48, 48);
+      const rimMat = new THREE.MeshBasicMaterial({
+        color: 0x52525b,
         transparent: true,
-        opacity: 0.75
+        opacity: 0.08,
+        side: THREE.BackSide
       });
+      earthGroup.add(new THREE.Mesh(rimGeo, rimMat));
 
-      const radiusGrid = 1.79;
-      // Paralelos (latitude)
-      for (let lat = -60; lat <= 60; lat += 30) {
-        const phi = (90 - lat) * (Math.PI / 180);
-        const pts = [];
-        for (let i = 0; i <= 72; i++) {
-          const theta = (i / 72) * Math.PI * 2;
-          pts.push(new THREE.Vector3(
-            radiusGrid * Math.sin(phi) * Math.cos(theta),
-            radiusGrid * Math.cos(phi),
-            radiusGrid * Math.sin(phi) * Math.sin(theta)
-          ));
-        }
-        earthGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), graticuleMat));
-      }
-      // Meridianos (longitude)
-      for (let lon = 0; lon < 360; lon += 30) {
-        const theta = lon * (Math.PI / 180);
-        const pts = [];
-        for (let i = 0; i <= 48; i++) {
-          const phi = (i / 48) * Math.PI;
-          pts.push(new THREE.Vector3(
-            radiusGrid * Math.sin(phi) * Math.cos(theta),
-            radiusGrid * Math.cos(phi),
-            radiusGrid * Math.sin(phi) * Math.sin(theta)
-          ));
-        }
-        earthGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), graticuleMat));
-      }
-
-      // 3) Malha de pontos topográficos (estilo plotter cartográfico branco/cinza)
-      const count = 3000;
-      const posArr = new Float32Array(count * 3);
-      const colArr = new Float32Array(count * 3);
-      const landCol = new THREE.Color(0xe4e4e7);
-      const seaCol = new THREE.Color(0x3f3f46);
-
-      for (let i = 0; i < count; i++) {
-        const phi = Math.acos(1 - (2 * (i + 0.5)) / count);
-        const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-
-        const n =
-          Math.sin(phi * 3.0) * Math.cos(theta * 2.2) +
-          0.45 * Math.sin(phi * 5.8 + theta * 3.1);
-
-        const isLand = n > 0.14;
-        const r = isLand ? 1.815 : 1.795;
-
-        posArr[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-        posArr[i * 3 + 1] = r * Math.cos(phi);
-        posArr[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-
-        const c = isLand ? landCol : seaCol;
-        const k = isLand ? 0.92 : 0.35;
-        colArr[i * 3] = c.r * k;
-        colArr[i * 3 + 1] = c.g * k;
-        colArr[i * 3 + 2] = c.b * k;
-      }
-
-      const ptsGeo = new THREE.BufferGeometry();
-      ptsGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
-      ptsGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
-      const ptsMat = new THREE.PointsMaterial({ size: 0.026, vertexColors: true });
-      earthGroup.add(new THREE.Points(ptsGeo, ptsMat));
-
-      // 4) Marcadores em Laranja Sinalização (#FF5500) nas cidades reais
+      // 3) Pontos de telemetria em Laranja Sinalização (#FF5500) sem rótulos de cidades
       function latLonToVec3(lat, lon, r) {
         const phi = (90 - lat) * (Math.PI / 180);
         const theta = (lon + 180) * (Math.PI / 180);
@@ -850,7 +991,7 @@
         );
       }
 
-      const cities = [
+      const telemetryPoints = [
         { lat: -23.56, lon: -46.65 },
         { lat: -24.13, lon: -46.68 },
         { lat: -22.91, lon: -43.18 },
@@ -859,17 +1000,17 @@
       ];
 
       const rings = [];
-      cities.forEach((city) => {
-        const p = latLonToVec3(city.lat, city.lon, 1.84);
+      telemetryPoints.forEach((pt) => {
+        const p = latLonToVec3(pt.lat, pt.lon, 1.82);
         const dot = new THREE.Mesh(
-          new THREE.SphereGeometry(0.036, 12, 12),
+          new THREE.SphereGeometry(0.03, 12, 12),
           new THREE.MeshBasicMaterial({ color: 0xff5500 })
         );
         dot.position.copy(p);
         earthGroup.add(dot);
 
         const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.055, 0.075, 24),
+          new THREE.RingGeometry(0.048, 0.066, 24),
           new THREE.MeshBasicMaterial({ color: 0xff5500, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
         );
         ring.position.copy(p);
@@ -886,35 +1027,19 @@
       outerRing.rotation.x = Math.PI / 2.2;
       scene.add(outerRing);
 
-      // Estado de rotação e foco suave por cidade
-      let targetRotX = null;
-      let targetRotY = null;
+      // Estado de rotação interativa
       let isDragging = false;
       let prevX = 0;
       let prevY = 0;
       let velX = 0;
       let velY = 0;
 
-      // Posição inicial (América do Sul)
-      earthGroup.rotation.y = 0.78;
-      earthGroup.rotation.x = -0.35;
-
-      // Botões de foco rápido de cidade
-      document.querySelectorAll('.focus-city-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const lat = parseFloat(btn.getAttribute('data-lat'));
-          const lon = parseFloat(btn.getAttribute('data-lon'));
-          targetRotX = (lat * Math.PI) / 180;
-          targetRotY = ((-lon - 90) * Math.PI) / 180;
-          velX = 0;
-          velY = 0;
-        });
-      });
+      // Posição inicial focada na América do Sul / Atlântico
+      earthGroup.rotation.y = -0.78;
+      earthGroup.rotation.x = -0.28;
 
       function onDown(x, y) {
         isDragging = true;
-        targetRotX = null;
-        targetRotY = null;
         prevX = x;
         prevY = y;
       }
@@ -964,14 +1089,7 @@
         requestAnimationFrame(animate);
         t += 0.03;
 
-        if (targetRotX !== null && targetRotY !== null) {
-          earthGroup.rotation.x += (targetRotX - earthGroup.rotation.x) * 0.08;
-          earthGroup.rotation.y += (targetRotY - earthGroup.rotation.y) * 0.08;
-          if (Math.abs(targetRotX - earthGroup.rotation.x) < 0.004 && Math.abs(targetRotY - earthGroup.rotation.y) < 0.004) {
-            targetRotX = null;
-            targetRotY = null;
-          }
-        } else if (!isDragging) {
+        if (!isDragging) {
           earthGroup.rotation.y += 0.002 + velY;
           earthGroup.rotation.x = Math.max(-1.15, Math.min(1.15, earthGroup.rotation.x + velX));
           velX *= 0.92;
